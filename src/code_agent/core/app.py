@@ -311,7 +311,7 @@ class CoreApp:
 
         # linux / macOs
         if sys.platform != "win32":
-            loop.add_signal_handler(signal.SIGTERM, shutdown.set())
+            loop.add_signal_handler(signal.SIGTERM, shutdown.set)
 
         try: 
             await shutdown.wait()

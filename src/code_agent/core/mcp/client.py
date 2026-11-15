@@ -3,7 +3,6 @@ import asyncio
 from dataclasses import dataclass, field
 import json
 import logging
-from nt import write
 import os
 from tkinter import NO
 from typing import Any
