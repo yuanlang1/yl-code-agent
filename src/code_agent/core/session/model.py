@@ -40,5 +40,5 @@ class Session:
             title = str(data.get("title", "")),
             created_at = str(data["created_at"]),
             updated_at = str(data["updated_at"]),
-            run_ids = [str(x) for x in data.get("run_id", [])]
+            run_ids = [str(x) for x in data.get("run_ids", [])]
         )

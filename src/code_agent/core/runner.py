@@ -92,7 +92,7 @@ class AgentRunner:
 
         registry = ToolRegistry()
         
-        for t in [ReadFileTool(), BashTool(), WriteFileTool(), ReadFileTool()]:
+        for t in [ReadFileTool(), BashTool(), WriteFileTool()]:
             if _ok(t.name):
                 registry.register(t)
         

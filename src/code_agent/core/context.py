@@ -88,7 +88,7 @@ class ExecutionContext:
             })
 
     def is_done(self) -> bool:
-        return  self.status != "running"
+        return self.status != "running"
 
     def is_success(self) -> bool:
         return self.status == "success" 

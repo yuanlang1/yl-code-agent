@@ -88,6 +88,7 @@ class CoreApp:
         params: dict[str, Any]
     ) -> SessionCreateResult:
         assert self._sessions is not None
+        logger.info("session.create: %s", params)
 
         cmd = SessionCreateCommand.model_validate(params)
         session = await self._sessions.create(mode = cmd.mode, title = cmd.title)
@@ -162,6 +163,7 @@ class CoreApp:
     ) -> EventSubscribeResult:
         cmd = EventSubscribeCommand.model_validate(params)
         writer = get_connection_writer()
+        logger.info("event.subscribe: %s", params)
 
         replayed_count = 0
         # 事件回放
@@ -326,6 +328,9 @@ class CoreApp:
 
             if self._trace is not None:
                 await self._trace.stop()
+
+            if self._mcp_manager is not None:
+                await self._mcp_manager.stop_all()
 
 # 同步入口：启动 CoreApp 事件循环
 def run() -> None:

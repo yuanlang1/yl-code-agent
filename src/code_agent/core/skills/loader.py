@@ -65,7 +65,7 @@ def _parse_skill_file(path: Path) -> SKill:
 
 
 class SkillLoader:
-    _BUILTIN_DIR = Path(__file__).expanduser() / "builtin"
+    _BUILTIN_DIR = Path(__file__).resolve().parent / "builtin"
 
     def resolve(
         self,

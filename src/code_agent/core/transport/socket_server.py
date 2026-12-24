@@ -87,7 +87,7 @@ class SocketServer:
         writer: asyncio.StreamWriter
     ) -> None:
         addr = writer.get_extra_info("peername", "<unknown>")
-        logger.debug("client connected: %s", addr)
+        logger.info("client connected: %s", addr)
 
         try:
             await self._read_loop(reader, writer)
