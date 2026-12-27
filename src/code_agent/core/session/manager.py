@@ -150,7 +150,7 @@ class SessionManager:
 
             runner = self._runner_factory()
             await runner.run_and_capture(
-                goal = content,
+                goal = goal,
                 run_id = run_id,
                 session = session,
                 store = self._store,
@@ -234,7 +234,7 @@ class SessionManager:
             )
 
             return SessionCompactResult(
-                summary_tokens = result.original_token_estimate,
+                summary_tokens = result.summary_tokens,
                 saved_tokens = max(0, result.original_token_estimate - result.summary_tokens)
             )
 

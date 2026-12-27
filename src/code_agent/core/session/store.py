@@ -52,7 +52,7 @@ class SessionStore:
         session_id: str
     ) -> Session:
         data = json.loads(
-            self.session_dir(session_id / "meta.json").read_text(encoding = "utf-8")
+            (self.session_dir(session_id) / "meta.json").read_text(encoding = "utf-8")
         )
 
         return Session.from_dict(data)
@@ -70,7 +70,7 @@ class SessionStore:
             "content": content
         }
 
-        if run_id is None:
+        if run_id is not None:
             row["run_id"] = run_id
         
         path = self.session_dir(session_id)

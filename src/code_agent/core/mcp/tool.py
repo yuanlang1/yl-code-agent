@@ -15,7 +15,7 @@ class McpTool(BaseTool):
     ) -> None:
         self._client = client
         self._server_name = server_name
-        self._tool_def = tool_def,
+        self._tool_def = tool_def
         self.name = f"{server_name}__{tool_def.name}"
         self.description = tool_def.description or f"MCP tool from {server_name}"
         self.input_schemas: dict[str, Any] = (
@@ -27,7 +27,7 @@ class McpTool(BaseTool):
         params: dict[str, object]
     ) -> ToolResult:
         try:
-            content = self._client.call_tool(
+            content = await self._client.call_tool(
                 name = self._tool_def.name,
                 arguments = dict(params)
             )

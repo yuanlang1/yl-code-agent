@@ -20,7 +20,7 @@ class McpToolError(Exception):
 class McpToolDef:
     name: str
     description: str
-    input_schema: dict[str, Any] = field(default_factory = list)
+    input_schema: dict[str, Any] = field(default_factory = dict)
 
 class McpClient:
     def __init__(self) -> None:
@@ -64,7 +64,7 @@ class McpClient:
         host: str,
         port: int
     ) -> None:
-        self._reader, tcp_writer = asyncio.open_connection(host, port, limit = self._STREAM_LIMIT)
+        self._reader, tcp_writer = await asyncio.open_connection(host, port, limit = self._STREAM_LIMIT)
         self._tcp_writer = tcp_writer
         self._transport = "tcp"
 
@@ -180,7 +180,7 @@ class McpClient:
         if self._transport == "stdio" and self._proc is not None:
             try:
                 self._proc.terminate()
-                await asyncio.create_task(self._proc.wait(), timeout = 5.0)
+                await asyncio.wait_for(self._proc.wait(), timeout = 5.0)
             except Exception:
                 try:
                     self._proc.kill()
