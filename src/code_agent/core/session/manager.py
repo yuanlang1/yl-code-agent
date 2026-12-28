@@ -234,7 +234,7 @@ class SessionManager:
             )
 
             return SessionCompactResult(
-                summary_tokens = result.original_token_estimate,
+                summary_tokens = result.summary_tokens,
                 saved_tokens = max(0, result.original_token_estimate - result.summary_tokens)
             )
 

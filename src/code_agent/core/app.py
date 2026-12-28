@@ -61,7 +61,7 @@ class CoreApp:
         return PongResult(
             server_version = code_agent.__version__,
             uptime_ms = int((time.monotonic() - self._start_time) * 1000),
-            received_at = datetime.datetime.now(datetime.UTC).isoformat()
+            received_at = datetime.now(UTC).isoformat()
         )
     
     async def _agent_run_handler(
@@ -79,9 +79,9 @@ class CoreApp:
         )
 
         self._running_runs.add(run_task)
-        run_task.add_done_callback(self._running_runs.discard())
+        run_task.add_done_callback(self._running_runs.discard)
 
-        return AgentRunResult(run_id)
+        return AgentRunResult(run_id=run_id)
 
     async def _session_create_handler(
         self,
@@ -115,7 +115,7 @@ class CoreApp:
         cmd = SessionGetHistoryCommand.model_validate(params)
         messages = await self._sessions.get_history(cmd.session_id)
 
-        return SessionGetHistoryResult(messages)
+        return SessionGetHistoryResult(messages=messages)
 
     async def _session_close_handler(
         self,
