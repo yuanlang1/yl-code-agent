@@ -25,6 +25,7 @@ from code_agent.core.subagent.registry import BackgroundTaskRegistry
 from code_agent.core.subagent.tools.agent_result import AgentResultTool
 from code_agent.core.subagent.tools.swapn_agent import SpawnAgentTool
 from code_agent.core.task import TaskManager
+from code_agent.core.tools.builtin.apply_patch import ApplyPatchTool
 from code_agent.core.tools.builtin.bash import BashTool
 from code_agent.core.tools.builtin.environment_info import EnvironmentInfoTool
 from code_agent.core.tools.builtin.listdir import ListDirTool
@@ -92,7 +93,7 @@ class AgentRunner:
 
         registry = ToolRegistry()
         
-        for t in [ReadFileTool(), BashTool(), WriteFileTool()]:
+        for t in [ReadFileTool(), BashTool(), WriteFileTool(), ApplyPatchTool(root=Path.cwd())]:
             if _ok(t.name):
                 registry.register(t)
         

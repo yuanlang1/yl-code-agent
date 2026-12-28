@@ -16,6 +16,7 @@ from code_agent.core.subagent.registry import BackgroundTaskRegistry
 from code_agent.core.subagent.tools.agent_result import AgentResultTool
 from code_agent.core.task import TaskManager
 from code_agent.core.tools.base import BaseTool, ToolResult
+from code_agent.core.tools.builtin.apply_patch import ApplyPatchTool
 from code_agent.core.tools.builtin.bash import BashTool
 from code_agent.core.tools.builtin.listdir import ListDirTool
 from code_agent.core.tools.builtin.read_file import ReadFileTool
@@ -127,7 +128,7 @@ class SpawnAgentTool(BaseTool):
             SubagentStartedEvent(
                 run_id = child_run_id,
                 parent_run_id = self._parent_run_id,
-                description = profile.description,
+                description = vp.description,
                 ts = _now()
             ) 
         )
@@ -146,7 +147,7 @@ class SpawnAgentTool(BaseTool):
                     run_id = child_run_id
                 )
             )
-            self._task_registry.register(child_run_id, task)
+            self._task_registry.register(child_run_id, task, child_context)
             return ToolResult(
                 content = (
                     f"Subagent started in background. run_id={child_run_id}. "
@@ -221,7 +222,8 @@ class SpawnAgentTool(BaseTool):
             ReadFileTool(),
             BashTool(),
             WriteFileTool(), 
-            ListDirTool()
+            ListDirTool(),
+            ApplyPatchTool(root=Path.cwd()),
         ]
 
         for t in _all_tools:

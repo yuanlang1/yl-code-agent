@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from code_agent.core.config import AgentConfig
+from code_agent.tui.widgets.patch_call_block import PatchCallBlock
 from code_agent.core.skills import SkillLoader
 from code_agent.core.transport.socket_client import IpcError, SocketClient
 
@@ -509,7 +510,7 @@ class AgentTuiApp(App[None]):
         self._replay_run_id = replay_run_id
         self._client: SocketClient | None = None
         self._current_llm: LLMStreamBlock | None = None
-        self._pending_tool_blocks: dict[str, ToolCallBlock] = {}
+        self._pending_tool_blocks: dict[str, ToolCallBlock | PatchCallBlock] = {}
         self._pending_permission_blocks: dict[str, PermissionBlock] = {}
         self._session_id: str | None = None
         self._busy = False
@@ -938,7 +939,10 @@ class AgentTuiApp(App[None]):
             tool_name = str(event.get("tool_name", ""))
             params = event.get("params") or {}
             run_id = event.get("run_id", "")
-            tc_block = ToolCallBlock(tool_name, params)
+            tc_block = (
+                PatchCallBlock(params) if tool_name == "apply_patch"
+                else ToolCallBlock(tool_name, params)
+            )
             if run_id in self._subagent_run_ids:
                 tc_block.styles.padding = (0, 2, 0, 6)
             self._pending_tool_blocks[tool_use_id] = tc_block
@@ -958,7 +962,13 @@ class AgentTuiApp(App[None]):
             error_msg = str(event.get("error_message") or "")
             if tool_use_id in self._pending_tool_blocks:
                 tc_done = self._pending_tool_blocks.pop(tool_use_id)
-                tc_done.set_result(error_msg, elapsed_ms, is_error=True)
+                if isinstance(tc_done, PatchCallBlock):
+                    tc_done.set_result(
+                        error_msg, elapsed_ms, is_error=True,
+                        error_type=str(event.get("error_type") or ""),
+                    )
+                else:
+                    tc_done.set_result(error_msg, elapsed_ms, is_error=True)
 
         elif t == "run.finished":
             status = event.get("status", "")

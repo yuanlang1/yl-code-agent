@@ -20,7 +20,7 @@ class McpToolError(Exception):
 class McpToolDef:
     name: str
     description: str
-    input_schema: dict[str, Any] = field(default_factory = dict)
+    input_schema: dict[str, Any] = field(default_factory = {})
 
 class McpClient:
     def __init__(self) -> None:
