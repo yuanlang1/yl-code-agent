@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import StrEnum
-import re
 from typing import Any
+
+from code_agent.core.tools.patch import (
+    AddFile,
+    DeleteFile,
+    PatchError,
+    PatchParser,
+    UpdateFile,
+)
 
 
 class PermissionDecision(StrEnum):
@@ -32,6 +40,7 @@ class ToolPolicy:
 DEFAULT_POLICIES: dict[str, ToolPolicy] = {
     "bash":       ToolPolicy(default = PermissionDecision.ASK),
     "write_file": ToolPolicy(default = PermissionDecision.ASK),
+    "apply_patch": ToolPolicy(default=PermissionDecision.ASK),
     "read_file":  ToolPolicy(default = PermissionDecision.ALLOW),
     "list_dir":   ToolPolicy(default = PermissionDecision.ALLOW),
     "note_save":  ToolPolicy(default = PermissionDecision.ALLOW)
@@ -56,6 +65,9 @@ def params_preview(
     tool_name: str,
     params: dict[str, Any]
 ) -> str:
+    if tool_name == "apply_patch":
+        return _patch_preview(params)
+
     key = _PREVIEW_KEY.get(tool_name)
     if key and key in params:
         val = str(params[key])
@@ -66,6 +78,37 @@ def params_preview(
 
     return snippet[:_PREVIEW_MAX] if len(snippet) > _PREVIEW_MAX else snippet
 
+def _patch_preview(params: dict[str, Any]) -> str:
+    raw = params.get("patch")
+
+    if not isinstance(raw, str):
+        return "Invalid patch parameter"
+
+    try:
+        patch = PatchParser(raw).parse()
+
+    except (PatchError, UnicodeError) as exc:
+        return f"Invalid patch: {exc}"[:200]
+
+    items: list[str] = []
+
+    for operation in patch.operations:
+        if isinstance(operation, AddFile):
+            items.append(f"A {operation.path!r} (+{len(operation.content.splitlines())})")
+
+        elif isinstance(operation, UpdateFile):
+            additions = sum(h.additions for h in operation.hunks)
+            deletions = sum(h.deletions for h in operation.hunks)
+            label = f"M {operation.path!r}"
+            if operation.move_to is not None:
+                label = f"R {operation.path!r} -> {operation.move_to!r}"
+            items.append(f"{label} (+{additions} -{deletions})")
+
+        elif isinstance(operation, DeleteFile):
+            items.append(f"D {operation.path!r}")
+
+    return f"{len(items)} file(s): " + " | ".join(items)
+
 def evaluate(
     tool_name: str,
     params: dict[str, Any],
@@ -73,9 +116,8 @@ def evaluate(
 ) -> PermissionDecision:
     if policy is None:
         policy = DEFAULT_POLICIES.get(tool_name)
-        if policy == None:
+        if policy is None:
             return _UNKNOWN_TOOL_DEFAULT
-        return policy
 
     # bash 过滤
     command = str(params.get("command", "")) if tool_name == "bash" else ""

@@ -10,6 +10,11 @@ scripts/
 .vscode/
 .agent/
 tests/
+!/tests/
+/tests/*
+!/tests/patch/
+/tests/patch/*
+!/tests/patch/test_phase2.py
 sessions/
 logs/
 sessions/

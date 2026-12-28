@@ -6,7 +6,7 @@ from code_agent.core.context import ExecutionContext
 
 class BackgroundTaskRegistry:
     def __init__(self) -> None:
-        self._task: dict[str, tuple[asyncio.Task[None], ExecutionContext]] = []
+        self._task: dict[str, tuple[asyncio.Task[None], ExecutionContext]] = {}
 
     def register(
         self,

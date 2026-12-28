@@ -150,7 +150,7 @@ class SessionManager:
 
             runner = self._runner_factory()
             await runner.run_and_capture(
-                goal = content,
+                goal = goal,
                 run_id = run_id,
                 session = session,
                 store = self._store,
