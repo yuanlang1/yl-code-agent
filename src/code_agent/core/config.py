@@ -1,27 +1,26 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import os
-from pathlib import Path
 import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
 from dotenv import load_dotenv
 
-from code_agent.core import transport
-
 # 根目录下
-_PROJECT_DIR = Path(__file__).resolve().parents[3]
-_AGENT_DIR =  _PROJECT_DIR / ".agent"
+_AGENT_DIR = Path.home() / ".agent"
 
 _DEFAULT_HOST = "127.0.0.1"
 _DEFAULT_PORT = 7437
 _DEFAULT_LOG_LEVEL = "DEBUG"
-_DEFAULT_LOG_FILE =  _AGENT_DIR / "logs" / "core.log"
+_DEFAULT_LOG_FILE = str(_AGENT_DIR / "logs" / "core.log")
 _DEFAULT_LOG_FORMAT = "text"
 _DEFAULT_CONFIG_PATH = _AGENT_DIR / "config.toml"
 _DEFAULT_MAX_STEPS = 20
 _DEFAULT_MODEL = "claude-sonnet-4-6"
-_DEFAULT_TRACE_FILE = _AGENT_DIR / "traces" / "daemon.jsonl"
+_DEFAULT_TRACE_FILE = str(_AGENT_DIR / "traces" / "daemon.jsonl")
+
 
 @dataclass
 class LoggingConfig:
@@ -29,14 +28,17 @@ class LoggingConfig:
     file: str = _DEFAULT_LOG_FILE
     format: str = _DEFAULT_LOG_FORMAT
 
+
 @dataclass
 class LoopConfig:
     max_steps: int = _DEFAULT_MAX_STEPS
+
 
 @dataclass
 class LlmConfig:
     default_model: str = _DEFAULT_MODEL
     router: str = "static"
+
 
 @dataclass
 class TraceConfig:
@@ -44,9 +46,11 @@ class TraceConfig:
     file: str = _DEFAULT_TRACE_FILE
     include_llm_payload: bool = True
 
+
 @dataclass
 class PermissionConfig:
     timeout_s: float = 60.0
+
 
 @dataclass
 class CompactionConfig:
@@ -54,31 +58,53 @@ class CompactionConfig:
     tool_result_limit: int = 8_000
     tool_result_keep: int = 4_000
 
+
 @dataclass
 class McpServerConfig:
     name: str
     transport: str = "stdio"
     command: str = ""
-    args: list[str] = field(default_factory = list)
-    env: dict[str, str] = field(default_factory = dict)
+    args: list[str] = field(default_factory=list)
+    env: dict[str, str] = field(default_factory=dict)
     host: str = "localhost"
     port: int = 3000
 
+
 @dataclass
 class McpConfig:
-    servers: list[McpServerConfig] = field(default_factory = list)
+    servers: list[McpServerConfig] = field(default_factory=list)
+
+
+@dataclass
+class LspConfig:
+    enabled: bool = True
+    after_edit: bool = True
+    command: str = "basedpyright-langserver"
+    args: list[str] = field(default_factory=lambda: ["--stdio"])
+    python_path: str = ".venv/bin/python"
+    startup_timeout: float = 30.0
+    request_timeout: float = 15.0
+    diagnostics_debounce_ms: int = 150
+    diagnostics_timeout: float = 3.0
+    max_diagnostics_per_file: int = 20
+    max_project_diagnostics_files: int = 5
+    max_servers: int = 5  # 最多同时常驻多少个项目的 Language Server
+    idle_ttl_s: float = 1200.0  # 空闲 20 分钟无访问自动回收子进程
+
 
 @dataclass
 class AgentConfig:
     host: str = _DEFAULT_HOST
-    port: str = _DEFAULT_PORT
-    logging: LoggingConfig = field(default_factory = LoggingConfig)
-    loop: LoopConfig = field(default_factory = LoopConfig)
-    llm: LlmConfig = field(default_factory = LlmConfig)
-    trace: TraceConfig = field(default_factory = TraceConfig)
-    permission: PermissionConfig = field(default_factory = PermissionConfig)
-    compaction: CompactionConfig = field(default_factory = CompactionConfig)
-    mcp: McpConfig = field(default_factory = McpConfig)
+    port: int = _DEFAULT_PORT
+    logging: LoggingConfig = field(default_factory=LoggingConfig)
+    loop: LoopConfig = field(default_factory=LoopConfig)
+    llm: LlmConfig = field(default_factory=LlmConfig)
+    trace: TraceConfig = field(default_factory=TraceConfig)
+    permission: PermissionConfig = field(default_factory=PermissionConfig)
+    compaction: CompactionConfig = field(default_factory=CompactionConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
+    lsp: LspConfig = field(default_factory=LspConfig)
+
 
 # 从config.toml中读取config
 def get_config() -> AgentConfig:
@@ -94,16 +120,24 @@ def get_config() -> AgentConfig:
         except tomllib.TOMLDecodeError as e:
             raise SystemError(f"Config parse error ({config_path}): {e}") from e
         _apply_toml(config, data)
-    
+
     _apply_env(config)
     return config
 
+
 # 从toml读取参数，写入config中
-def _apply_toml(
-    config: AgentConfig,
-    data: dict[str, Any]
-) -> None:
-    unknown = set(data.keys()) - {"core", "logging", "loop", "llm", "trace", "permission", "compaction", "mcp"}
+def _apply_toml(config: AgentConfig, data: dict[str, Any]) -> None:
+    unknown = set(data.keys()) - {
+        "core",
+        "logging",
+        "loop",
+        "llm",
+        "trace",
+        "permission",
+        "compaction",
+        "mcp",
+        "lsp",
+    }
     if unknown:
         raise SystemExit(f"Unknown top-level config keys: {', '.join(sorted(unknown))}")
 
@@ -126,7 +160,7 @@ def _apply_toml(
             if not isinstance(val, int):
                 raise SystemExit("Config error: core.port must be an integer")
             config.port = val
-    
+
     if "logging" in data:
         log = data["logging"]
         if not isinstance(log, dict):
@@ -179,7 +213,7 @@ def _apply_toml(
             if not isinstance(val, str):
                 raise SystemExit("Config error: llm.router must be a string")
             config.llm.router = val
-    
+
     if "trace" in data:
         trace = data["trace"]
         if not isinstance(trace, dict):
@@ -215,12 +249,16 @@ def _apply_toml(
             if not isinstance(val, (int, float)) or val < 0:
                 raise SystemExit("Config error: permission.timeout_s must be a non-negative number")
             config.permission.timeout_s = float(val)
-    
+
     if "compaction" in data:
         comp = data["compaction"]
         if not isinstance(comp, dict):
             raise SystemExit("Config error: [compaction] must be a table")
-        unknown_comp: set[str] = set(comp.keys()) - {"auto_threshold", "tool_result_limit", "tool_result_keep"}
+        unknown_comp: set[str] = set(comp.keys()) - {
+            "auto_threshold",
+            "tool_result_limit",
+            "tool_result_keep",
+        }
         if unknown_comp:
             raise SystemExit(f"Unknown [compaction] keys: {', '.join(sorted(unknown_comp))}")
         if "auto_threshold" in comp:
@@ -231,12 +269,16 @@ def _apply_toml(
         if "tool_result_limit" in comp:
             val = comp["tool_result_limit"]
             if not isinstance(val, int) or val <= 0:
-                raise SystemExit("Config error: compaction.tool_result_limit must be a positive integer")
+                raise SystemExit(
+                    "Config error: compaction.tool_result_limit must be a positive integer"
+                )
             config.compaction.tool_result_limit = val
         if "tool_result_keep" in comp:
             val = comp["tool_result_keep"]
             if not isinstance(val, int) or val <= 0:
-                raise SystemExit("Config error: compaction.tool_result_keep must be a positive integer")
+                raise SystemExit(
+                    "Config error: compaction.tool_result_keep must be a positive integer"
+                )
             config.compaction.tool_result_keep = val
 
     if "mcp" in data:
@@ -257,7 +299,9 @@ def _apply_toml(
                 raise SystemExit(f"Config error: mcp.servers[{i}].name must be a non-empty string")
             transport = srv.get("transport", "stdio")
             if transport not in ("stdio", "tcp"):
-                raise SystemExit(f"Config error: mcp.servers[{i}].transport must be 'stdio' or 'tcp'")
+                raise SystemExit(
+                    f"Config error: mcp.servers[{i}].transport must be 'stdio' or 'tcp'"
+                )
             s = McpServerConfig(name=name, transport=transport)
             if "command" in srv:
                 val = srv["command"]
@@ -286,6 +330,99 @@ def _apply_toml(
                 s.port = val
             config.mcp.servers.append(s)
 
+    if "lsp" in data:
+        lsp = data["lsp"]
+        if not isinstance(lsp, dict):
+            raise SystemExit("Config error: [lsp] must be a table")
+
+        unknown_lsp: set[str] = set(lsp.keys()) - {
+            "enabled",
+            "after_edit",
+            "command",
+            "args",
+            "python_path",
+            "startup_timeout",
+            "request_timeout",
+            "diagnostics_debounce_ms",
+            "diagnostics_timeout",
+            "max_diagnostics_per_file",
+            "max_project_diagnostics_files",
+        }
+        if unknown_lsp:
+            raise SystemExit(f"Unknown [lsp] keys: {', '.join(sorted(unknown_lsp))}")
+
+        if "enabled" in lsp:
+            val = lsp["enabled"]
+            if not isinstance(val, bool):
+                raise SystemExit("Config error: lsp.enabled must be a boolean")
+            config.lsp.enabled = val
+
+        if "after_edit" in lsp:
+            val = lsp["after_edit"]
+            if not isinstance(val, bool):
+                raise SystemExit("Config error: lsp.after_edit must be a boolean")
+            config.lsp.after_edit = val
+
+        if "command" in lsp:
+            val = lsp["command"]
+            if not isinstance(val, str) or not val.strip():
+                raise SystemExit("Config error: lsp.command must be a non-empty string")
+            config.lsp.command = val
+
+        if "args" in lsp:
+            val = lsp["args"]
+            if not isinstance(val, list) or not all(isinstance(a, str) for a in val):
+                raise SystemExit("Config error: lsp.args must be an array of strings")
+            config.lsp.args = list(val)
+
+        if "python_path" in lsp:
+            val = lsp["python_path"]
+            if not isinstance(val, str) or not val.strip():
+                raise SystemExit("Config error: lsp.python_path must be a non-empty string")
+            config.lsp.python_path = val
+
+        if "startup_timeout" in lsp:
+            val = lsp["startup_timeout"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
+                raise SystemExit("Config error: lsp.startup_timeout must be a positive number")
+            config.lsp.startup_timeout = float(val)
+
+        if "request_timeout" in lsp:
+            val = lsp["request_timeout"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
+                raise SystemExit("Config error: lsp.request_timeout must be a positive number")
+            config.lsp.request_timeout = float(val)
+
+        if "diagnostics_debounce_ms" in lsp:
+            val = lsp["diagnostics_debounce_ms"]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise SystemExit(
+                    "Config error: lsp.diagnostics_debounce_ms must be a non-negative integer"
+                )
+            config.lsp.diagnostics_debounce_ms = val
+
+        if "diagnostics_timeout" in lsp:
+            val = lsp["diagnostics_timeout"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
+                raise SystemExit("Config error: lsp.diagnostics_timeout must be a positive number")
+            config.lsp.diagnostics_timeout = float(val)
+
+        if "max_diagnostics_per_file" in lsp:
+            val = lsp["max_diagnostics_per_file"]
+            if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+                raise SystemExit(
+                    "Config error: lsp.max_diagnostics_per_file must be a positive integer"
+                )
+            config.lsp.max_diagnostics_per_file = val
+
+        if "max_project_diagnostics_files" in lsp:
+            val = lsp["max_project_diagnostics_files"]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise SystemExit(
+                    "Config error: lsp.max_project_diagnostics_files must be a non-negative integer"
+                )
+            config.lsp.max_project_diagnostics_files = val
+
 
 # 优先环境变量，如果有就用环境变量
 def _apply_env(config: AgentConfig) -> None:
@@ -296,8 +433,8 @@ def _apply_env(config: AgentConfig) -> None:
     port = os.environ.get("AGENT_PORT")
     if port is not None:
         try:
-            config.port = port
-        except ValueError as e:
+            config.port = int(port)
+        except ValueError:
             raise SystemError(f"Config: AGENT_PORT must be an Integer, got: {port!r}")
 
     log_level = os.environ.get("AGENT_LOG_LEVEL")
@@ -322,7 +459,7 @@ def _apply_env(config: AgentConfig) -> None:
                     f" got: {max_steps_str!r}"
                 )
             config.loop.max_steps = val
-            
+
         except ValueError:
             raise SystemExit(
                 f"Config error: LOOP_MAX_STEPS must be an integer, got: {max_steps_str!r}"
@@ -386,7 +523,6 @@ def _apply_env(config: AgentConfig) -> None:
                 f"Config error: AGENT_COMPACT_TOOL_LIMIT must be an integer, got: {compact_tool_limit!r}"
             )
 
-
     compact_tool_keep = os.environ.get("AGENT_COMPACT_TOOL_KEEP")
     if compact_tool_keep is not None:
         try:
@@ -400,3 +536,19 @@ def _apply_env(config: AgentConfig) -> None:
             raise SystemExit(
                 f"Config error: AGENT_COMPACT_TOOL_KEEP must be an integer, got: {compact_tool_keep!r}"
             )
+
+    lsp_enabled = os.environ.get("AGENT_LSP_ENABLED")
+    if lsp_enabled is not None:
+        config.lsp.enabled = lsp_enabled.lower() not in ("0", "false", "no")
+
+    lsp_after_edit = os.environ.get("AGENT_LSP_AFTER_EDIT")
+    if lsp_after_edit is not None:
+        config.lsp.after_edit = lsp_after_edit.lower() not in ("0", "false", "no")
+
+    lsp_command = os.environ.get("AGENT_LSP_COMMAND")
+    if lsp_command is not None and lsp_command.strip():
+        config.lsp.command = lsp_command
+
+    lsp_python_path = os.environ.get("AGENT_LSP_PYTHON_PATH")
+    if lsp_python_path is not None and lsp_python_path.strip():
+        config.lsp.python_path = lsp_python_path

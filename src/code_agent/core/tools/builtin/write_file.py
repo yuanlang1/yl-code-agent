@@ -1,17 +1,20 @@
-
-import json
 from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict, Field
+
+from code_agent.core.lsp.manager import LspManager
 from code_agent.core.tools.base import BaseTool, ToolResult
 
 _MAX_BYTES = 1 * 1024 * 1024  # 1 MB
 
+
 class WriteFileParams(BaseModel):
-    model_config = ConfigDict(extra = "forbid")
+    model_config = ConfigDict(extra="forbid")
     path: str = Field(
-        description = "Relative path to the file (relative to current working directory)."
+        description="Relative path to the file (relative to current working directory)."
     )
-    content: str = Field(description = "Text content to write.")
+    content: str = Field(description="Text content to write.")
+
 
 class WriteFileTool(BaseTool):
     name = "write_file"
@@ -24,10 +27,10 @@ class WriteFileTool(BaseTool):
     params_model = WriteFileParams
     input_schemas: dict[str, object] = params_model.model_json_schema()
 
-    async def invoke(
-        self,
-        params: dict[str, object]
-    ) -> ToolResult:
+    def __init__(self, lsp_manager: LspManager | None = None) -> None:
+        self._lsp_manager = lsp_manager
+
+    async def invoke(self, params: dict[str, object]) -> ToolResult:
         validated = self.params_model.model_validate(params)
         path_str = validated.path
         content = validated.content
@@ -38,13 +41,20 @@ class WriteFileTool(BaseTool):
         encoded = content.encode("utf-8")
         if len(encoded) > _MAX_BYTES:
             return ToolResult(
-                content = f"content too large: {len(encoded)} bytes (limit 1MB)",
-                is_error = True,
-                error_type = "runtime_error"
+                content=f"content too large: {len(encoded)} bytes (limit 1MB)",
+                is_error=True,
+                error_type="runtime_error",
             )
-        
-        path = Path(path_str)
-        path.parent.mkdir(parents = True, exist_ok = True)
-        path.write_text(content, encoding = "utf-8")
 
-        return ToolResult(content = f"wrote {len(encoded)} bytes to {path_str}")
+        path = Path(path_str)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+        output = f"wrote {len(encoded)} bytes to {path_str}"
+
+        if self._lsp_manager is not None:
+            diag_report = await self._lsp_manager.collect_edit_diagnostic([path])
+            if diag_report:
+                output += f"\n\n{diag_report}"
+
+        return ToolResult(content=output)
