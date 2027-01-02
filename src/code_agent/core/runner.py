@@ -25,6 +25,7 @@ from code_agent.core.subagent.registry import BackgroundTaskRegistry
 from code_agent.core.subagent.tools.agent_result import AgentResultTool
 from code_agent.core.subagent.tools.swapn_agent import SpawnAgentTool
 from code_agent.core.task import TaskManager
+from code_agent.core.tools.builtin.apply_patch import ApplyPatchTool
 from code_agent.core.tools.builtin.bash import BashTool
 from code_agent.core.tools.builtin.lsp import LspTool
 from code_agent.core.tools.builtin.note_save import NoteSaveTool

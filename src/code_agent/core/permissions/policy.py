@@ -5,6 +5,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from code_agent.core.tools.patch import (
+    AddFile,
+    DeleteFile,
+    PatchError,
+    PatchParser,
+    UpdateFile,
+)
+
 
 class PermissionDecision(StrEnum):
     ALLOW = "allow"
