@@ -2,29 +2,72 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from code_agent.cli.commands.chat import cmd_chat
 from code_agent.cli.commands.core import cmd_core_start, cmd_core_status, cmd_core_stop
 from code_agent.cli.commands.ping import cmd_ping
 from code_agent.cli.commands.run import cmd_run
+from code_agent.cli.commands.sessions import cmd_sessions
 from code_agent.cli.commands.trace import cmd_trace
 from code_agent.cli.commands.version import cmd_version
 from code_agent.core.config import get_config
-from code_agent.core.logging_setup import setup_logging
 
+
+def _resolve_workspace_dir(raw_cwd: str | None) -> str:
+    target = Path(raw_cwd).expanduser().resolve() if raw_cwd else Path.cwd().resolve()
+    if not target.exists() or not target.is_dir():
+        print(f"error: invalid workspace directory: {target}", file=sys.stderr)
+        sys.exit(1)
+    return str(target)
 
 
 # CLI 主入口：解析命令行参数并分发到对应子命令
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="Agent", description="Agent CLI")
+    parser = argparse.ArgumentParser(prog="agent-cli", description="Agent CLI")
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     subparsers = parser.add_subparsers(dest="command")
 
     subparsers.add_parser("ping", help="Ping the core daemon")
-    subparsers.add_parser("chat", help="Start a multi-turn chat session")
 
-    run_parser = subparsers.add_parser("run", help="Run an agent task")
+    chat_parser = subparsers.add_parser("chat", help="Start a multi-turn chat session")
+    chat_parser.add_argument(
+        "-C",
+        "--cwd",
+        default=None,
+        metavar="DIR",
+        help="Workspace directory for this session (defaults to current directory)",
+    )
+
+    run_parser = subparsers.add_parser("run", help="Run a one-shot agent task")
     run_parser.add_argument("--goal", required=True, help="Goal for the agent to accomplish")
+    run_parser.add_argument(
+        "-C",
+        "--cwd",
+        default=None,
+        metavar="DIR",
+        help="Workspace directory for this run (defaults to current directory)",
+    )
+    run_parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Automatically approve tool permission requests for this run",
+    )
+
+    sessions_parser = subparsers.add_parser("sessions", help="List saved sessions")
+    sessions_parser.add_argument(
+        "-C",
+        "--cwd",
+        default=None,
+        metavar="DIR",
+        help="Filter sessions by workspace directory (defaults to current directory)",
+    )
+    sessions_parser.add_argument(
+        "--all",
+        action="store_true",
+        help="List sessions across all workspaces",
+    )
 
     core_parser = subparsers.add_parser("core", help="Manage the core daemon")
     core_sub = core_parser.add_subparsers(dest="core_command")
@@ -46,14 +89,21 @@ def main() -> None:
         return
 
     config = get_config()
-    setup_logging(config)
 
     if args.command == "ping":
         cmd_ping(config)
     elif args.command == "chat":
-        cmd_chat(config)
+        cmd_chat(config, workspace_dir=_resolve_workspace_dir(args.cwd))
     elif args.command == "run":
-        cmd_run(args.goal, config)
+        cmd_run(
+            args.goal,
+            config,
+            workspace_dir=_resolve_workspace_dir(args.cwd),
+            auto_approve=args.yes,
+        )
+    elif args.command == "sessions":
+        ws_filter = None if args.all else _resolve_workspace_dir(args.cwd)
+        cmd_sessions(config, workspace_dir=ws_filter)
     elif args.command == "core":
         if args.core_command == "start":
             cmd_core_start(config)

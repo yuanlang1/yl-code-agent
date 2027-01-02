@@ -1,23 +1,24 @@
-
 from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from code_agent.core.tools.base import BaseTool, ToolResult
+from code_agent.core.workspace import WorkSpace
 
 _MAX_DEPTH = 4
 _MAX_ENTRIES = 200
 
+
 class ListDirParams(BaseModel):
-    model_config = ConfigDict(extra = "forbid")
-    path: str = Field(
-        default = ".",
-        description = "Relative path to the directory (default '.')."
-    )
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(default=".", description="Relative path to the directory (default '.').")
     depth: int = Field(
-        default = 2,
-        ge = 1,
-        le = _MAX_DEPTH,
-        description = f"How many levels deep to recurse (default 2, max {_MAX_DEPTH})."
+        default=2,
+        ge=1,
+        le=_MAX_DEPTH,
+        description=f"How many levels deep to recurse (default 2, max {_MAX_DEPTH}).",
     )
+
 
 class ListDirTool(BaseTool):
     name = "list_dir"
@@ -30,24 +31,20 @@ class ListDirTool(BaseTool):
     params_model = ListDirParams
     input_schemas: dict[str, object] = params_model.model_json_schema()
 
-    async def invoke(
-        self, 
-        params: dict[str, object]
-    ) -> ToolResult:
+    def __init__(self, workspace: WorkSpace) -> None:
+        self._workspace = workspace
+
+    async def invoke(self, params: dict[str, object]) -> ToolResult:
         validated = self.params_model.model_validate(params)
-        path_str = validated.path
         max_depth = validated.depth
 
-        if ".." in Path(path_str).parts:
-            raise PermissionError(f"path traversal not allowed: {path_str}")
-
-        root = Path(path_str)
+        root = self._workspace.resolve_path(validated.path)
         if not root.exists():
-            raise FileNotFoundError(f"no such directory: {path_str}")
+            raise FileNotFoundError(f"no such directory: {validated.path}")
         if not root.is_dir():
-            raise NotADirectoryError(f"not a directory: {path_str}")
+            raise NotADirectoryError(f"not a directory: {validated.path}")
 
-        lines: list[str] = [str(root) + "/"]
+        lines: list[str] = [self._workspace.display_path(root) + "/"]
         count = 0
 
         def _walk(directory: Path, depth: int, prefix: str) -> None:
@@ -68,7 +65,4 @@ class ListDirTool(BaseTool):
                     _walk(entry, depth + 1, prefix + extension)
 
         _walk(root, 1, "")
-        return ToolResult(content = "\n".join(lines))
-
-
-
+        return ToolResult(content="\n".join(lines))

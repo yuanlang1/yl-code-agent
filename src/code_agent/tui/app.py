@@ -4,14 +4,8 @@ import asyncio
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any
-
-from code_agent.core.config import AgentConfig
-from code_agent.tui.widgets.patch_call_block import PatchCallBlock
-from code_agent.core.skills import SkillLoader
-from code_agent.core.transport.socket_client import IpcError, SocketClient
-
-log = logging.getLogger(__name__)
 
 from rich.markdown import Markdown
 from textual import events
@@ -23,11 +17,15 @@ from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Label, Static, TextArea
 
+from code_agent.core.config import AgentConfig
+from code_agent.core.skills import SkillLoader
+from code_agent.core.transport.socket_client import IpcError, SocketClient
+
+log = logging.getLogger(__name__)
+
 
 def _preview(s: str, n: int) -> str:
     return s[:n] + "…" if len(s) > n else s
-
-
 
 
 def _params_str(params: dict[str, Any]) -> str:
@@ -157,16 +155,20 @@ class PermissionSelect(Static):
     """
 
     _CHOICES: tuple[tuple[str, str, str], ...] = (
-        ("allow_once",   "Allow once",   "y / 1"),
+        ("allow_once", "Allow once", "y / 1"),
         ("always_allow", "Always allow", "a / 2"),
-        ("deny_once",    "Deny",         "n / 3"),
-        ("always_deny",  "Always deny",  "d / 4"),
+        ("deny_once", "Deny", "n / 3"),
+        ("always_deny", "Always deny", "d / 4"),
     )
     _KEY_MAP: dict[str, str] = {
-        "y": "allow_once",  "1": "allow_once",
-        "a": "always_allow","2": "always_allow",
-        "n": "deny_once",   "3": "deny_once",
-        "d": "always_deny", "4": "always_deny",
+        "y": "allow_once",
+        "1": "allow_once",
+        "a": "always_allow",
+        "2": "always_allow",
+        "n": "deny_once",
+        "3": "deny_once",
+        "d": "always_deny",
+        "4": "always_deny",
     }
 
     # 用户作出权限决策时发布，携带工具 ID 和决策字符串
@@ -205,7 +207,11 @@ class PermissionSelect(Static):
 
     # 焦点到达时记录，用于确认 focus() 是否真正生效
     def on_focus(self, event: events.Focus) -> None:
-        log.debug("PermissionSelect.on_focus  has_focus=%s  app.focused=%r", self.has_focus, self.app.focused)
+        log.debug(
+            "PermissionSelect.on_focus  has_focus=%s  app.focused=%r",
+            self.has_focus,
+            self.app.focused,
+        )
 
     # 焦点离开时记录，用于追踪是否被其他控件抢走焦点
     def on_blur(self, event: events.Blur) -> None:
@@ -253,11 +259,11 @@ class PermissionBlock(Static):
     """日志里的权限审批摘要"""
 
     _LABEL_MAP: dict[str, str] = {
-        "allow_once":   "allowed (once)",
+        "allow_once": "allowed (once)",
         "always_allow": "always allowed",
-        "deny_once":    "denied",
-        "always_deny":  "always denied",
-        "timeout":      "⏱ timed out",
+        "deny_once": "denied",
+        "always_deny": "always denied",
+        "timeout": "⏱ timed out",
     }
     LABEL_MAP = _LABEL_MAP
 
@@ -503,10 +509,17 @@ class AgentTuiApp(App[None]):
     )
 
     # 初始化连接参数和 TUI 内部状态
-    def __init__(self, host: str, port: int, replay_run_id: str | None = None) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        workspace_dir: Path | None = None,
+        replay_run_id: str | None = None,
+    ) -> None:
         super().__init__()
         self._host = host
         self._port = port
+        self._workspace_dir: Path = (workspace_dir or Path.cwd()).resolve()
         self._replay_run_id = replay_run_id
         self._client: SocketClient | None = None
         self._current_llm: LLMStreamBlock | None = None
@@ -532,12 +545,12 @@ class AgentTuiApp(App[None]):
         prompt.disabled = True
         prompt.border_title = "connecting..."
 
-    # 构建斜杠命令候选列表：内建命令 + 所有已注册 skill
+    # 构建斜杠命令候选列表：内建命令 + 所有已注册 skill, 加载当前项目 .agent/skills 下的专属 Skill
     def _build_slash_items(self) -> list[tuple[str, str]]:
         items: list[tuple[str, str]] = [("compact", "compress context window")]
         try:
             loader = SkillLoader()
-            for skill in loader.list_all_skills():
+            for skill in loader.list_all_skills(workspace_root=self._workspace_dir):
                 desc = skill.description.splitlines()[0] if skill.description else ""
                 if len(desc) > 60:
                     desc = desc[:57] + "..."
@@ -648,11 +661,13 @@ class AgentTuiApp(App[None]):
             summary_tokens = result.get("summary_tokens", 0)
             saved_tokens = result.get("saved_tokens", 0)
             self._last_context_pct = 0.0
-            self._append(Static(
-                f"[bold cyan]⚡ Context compacted[/bold cyan]"
-                f"  [dim]summary={summary_tokens} tokens  saved≈{saved_tokens} tokens[/dim]",
-                classes="log-line",
-            ))
+            self._append(
+                Static(
+                    f"[bold cyan]⚡ Context compacted[/bold cyan]"
+                    f"  [dim]summary={summary_tokens} tokens  saved≈{saved_tokens} tokens[/dim]",
+                    classes="log-line",
+                )
+            )
         except (IpcError, RuntimeError, OSError) as e:
             self._append(Static(f"[red]compact error: {e}[/red]", classes="log-line"))
 
@@ -745,6 +760,7 @@ class AgentTuiApp(App[None]):
             header = self.query_one("#header", Label)
         except NoMatches:
             return
+        ws_name = f"  [bold cyan][{self._workspace_dir.name}][/bold cyan]"
         session = f"  [dim]{self._session_id}[/dim]" if self._session_id else ""
         color = {
             "ready": "green",
@@ -753,7 +769,7 @@ class AgentTuiApp(App[None]):
             "connecting": "dim",
         }.get(state, "dim")
         header.update(
-            f"[bold]Yl Code Agent[/bold]  [dim]{self._host}:{self._port}[/dim]"
+            f"[bold]Yl Code Agent[/bold]{ws_name}  [dim]{self._host}:{self._port}[/dim]"
             f"{session}  [{color}]{state}[/{color}]"
         )
 
@@ -784,9 +800,11 @@ class AgentTuiApp(App[None]):
 
             try:
                 loop_task.add_done_callback(
-                    lambda t: log.error("loop_task failed: %s", t.exception())
-                    if not t.cancelled() and t.exception() is not None
-                    else None
+                    lambda t: (
+                        log.error("loop_task failed: %s", t.exception())
+                        if not t.cancelled() and t.exception() is not None
+                        else None
+                    )
                 )
                 params: dict[str, Any] = {
                     "topics": [
@@ -807,7 +825,13 @@ class AgentTuiApp(App[None]):
                 if self._replay_run_id is not None:
                     params["replay_from_run"] = self._replay_run_id
                 await client.send_command("event.subscribe", params)
-                created = await client.send_command("session.create", {"mode": "chat"})
+                created = await client.send_command(
+                    "session.create",
+                    {
+                        "mode": "chat",
+                        "workspace_dir": str(self._workspace_dir),
+                    },
+                )
                 self._session_id = str(created["session_id"])
                 log.info("session created session_id=%s", self._session_id)
                 prompt = self._prompt()
@@ -880,20 +904,24 @@ class AgentTuiApp(App[None]):
         elif t == "run.started":
             run_id = event.get("run_id", "")
             goal = event.get("goal", "")
-            self._append(Static(
-                f"[dim]run[/dim]  [cyan]{run_id}[/cyan]  [dim]{_preview(goal, 96)}[/dim]",
-                classes="run-header",
-            ))
+            self._append(
+                Static(
+                    f"[dim]run[/dim]  [cyan]{run_id}[/cyan]  [dim]{_preview(goal, 96)}[/dim]",
+                    classes="run-header",
+                )
+            )
 
         elif t == "skill.invoked":
             skill_name = event.get("skill_name", "")
             arguments = event.get("arguments", "")
             args_preview = _preview(arguments, 80) if arguments else ""
             args_part = f"  [dim]{args_preview}[/dim]" if args_preview else ""
-            self._append(Static(
-                f"[bold cyan]/{skill_name}[/bold cyan]{args_part}",
-                classes="log-line",
-            ))
+            self._append(
+                Static(
+                    f"[bold cyan]/{skill_name}[/bold cyan]{args_part}",
+                    classes="log-line",
+                )
+            )
 
         elif t == "subagent.started":
             run_id = event.get("run_id", "")
@@ -901,10 +929,12 @@ class AgentTuiApp(App[None]):
             self._subagent_run_ids[run_id] = description
             self._subagent_start_times[run_id] = time.monotonic()
             short_id = run_id[:8] if len(run_id) >= 8 else run_id
-            self._append(Static(
-                f"[dim]┌─[/dim] [cyan]{_preview(description, 72)}[/cyan]  [dim]{short_id}[/dim]",
-                classes="log-line",
-            ))
+            self._append(
+                Static(
+                    f"[dim]┌─[/dim] [cyan]{_preview(description, 72)}[/cyan]  [dim]{short_id}[/dim]",
+                    classes="log-line",
+                )
+            )
 
         elif t == "subagent.finished":
             run_id = event.get("run_id", "")
@@ -914,25 +944,31 @@ class AgentTuiApp(App[None]):
             elapsed = f"  [dim]{time.monotonic() - start:.1f}s[/dim]" if start is not None else ""
             desc_part = f"[cyan]{_preview(description, 72)}[/cyan]{elapsed}"
             if status == "success":
-                self._append(Static(
-                    f"[dim]└─[/dim] [bold green]✓[/bold green] {desc_part}",
-                    classes="log-line",
-                ))
+                self._append(
+                    Static(
+                        f"[dim]└─[/dim] [bold green]✓[/bold green] {desc_part}",
+                        classes="log-line",
+                    )
+                )
             else:
-                self._append(Static(
-                    f"[dim]└─[/dim] [bold red]✗[/bold red] {desc_part}",
-                    classes="log-line",
-                ))
+                self._append(
+                    Static(
+                        f"[dim]└─[/dim] [bold red]✗[/bold red] {desc_part}",
+                        classes="log-line",
+                    )
+                )
 
         elif t == "step.started":
             run_id = event.get("run_id", "")
             if run_id in self._subagent_run_ids:
                 return
             step = event.get("step", "")
-            self._append(Static(
-                f"[dim]step {step}[/dim]",
-                classes="step-divider",
-            ))
+            self._append(
+                Static(
+                    f"[dim]step {step}[/dim]",
+                    classes="step-divider",
+                )
+            )
 
         elif t == "tool.call_started":
             tool_use_id = str(event.get("tool_use_id", ""))
@@ -975,16 +1011,20 @@ class AgentTuiApp(App[None]):
             steps = event.get("steps", 0)
             reason = event.get("reason") or ""
             if status == "success":
-                self._append(Static(
-                    f"[bold green]✓ completed[/bold green]  [dim]{steps} steps[/dim]",
-                    classes="run-ok",
-                ))
+                self._append(
+                    Static(
+                        f"[bold green]✓ completed[/bold green]  [dim]{steps} steps[/dim]",
+                        classes="run-ok",
+                    )
+                )
             else:
                 detail = f"  [dim]{reason}[/dim]" if reason else ""
-                self._append(Static(
-                    f"[bold red]✗ failed[/bold red]{detail}  [dim]{steps} steps[/dim]",
-                    classes="run-err",
-                ))
+                self._append(
+                    Static(
+                        f"[bold red]✗ failed[/bold red]{detail}  [dim]{steps} steps[/dim]",
+                        classes="run-err",
+                    )
+                )
 
         elif t == "llm.usage":
             run_id = event.get("run_id", "")
@@ -993,24 +1033,28 @@ class AgentTuiApp(App[None]):
             pct = float(event.get("context_pct") or 0.0)
             self._last_context_pct = pct
             ctx_bar = self._render_ctx_bar(pct)
-            self._append(Static(
-                f"[dim]  tokens  "
-                f"in={event.get('input_tokens')} "
-                f"out={event.get('output_tokens')} "
-                f"cache={event.get('cache_read_input_tokens')}[/dim]"
-                f"  {ctx_bar}",
-                classes="usage",
-            ))
+            self._append(
+                Static(
+                    f"[dim]  tokens  "
+                    f"in={event.get('input_tokens')} "
+                    f"out={event.get('output_tokens')} "
+                    f"cache={event.get('cache_read_input_tokens')}[/dim]"
+                    f"  {ctx_bar}",
+                    classes="usage",
+                )
+            )
 
         elif t == "context.compacted":
             orig = event.get("original_tokens", 0)
             summary = event.get("summary_tokens", 0)
             self._last_context_pct = 0.0
-            self._append(Static(
-                f"[bold cyan]⚡ Context compacted[/bold cyan]"
-                f"  [dim]original≈{orig} tokens → summary={summary} tokens[/dim]",
-                classes="log-line",
-            ))
+            self._append(
+                Static(
+                    f"[bold cyan]⚡ Context compacted[/bold cyan]"
+                    f"  [dim]original≈{orig} tokens → summary={summary} tokens[/dim]",
+                    classes="log-line",
+                )
+            )
 
         elif t == "permission.requested":
             tool_use_id = str(event.get("tool_use_id", ""))
@@ -1022,7 +1066,9 @@ class AgentTuiApp(App[None]):
                 _focused_repr = "?"
             log.info(
                 "permission.requested tool=%s id=%s  app.focused=%s",
-                tool_name, tool_use_id, _focused_repr,
+                tool_name,
+                tool_use_id,
+                _focused_repr,
             )
             perm_block = PermissionBlock(tool_use_id, tool_name, param_preview)
             self._pending_permission_blocks[tool_use_id] = perm_block
@@ -1033,7 +1079,10 @@ class AgentTuiApp(App[None]):
             self._append(perm_block)
             select = PermissionSelect(tool_use_id)
             self._mount_permission_select(select)
-            log.debug("PermissionSelect mounted before #prompt  pending=%d", len(self._pending_permission_blocks))
+            log.debug(
+                "PermissionSelect mounted before #prompt  pending=%d",
+                len(self._pending_permission_blocks),
+            )
 
         elif t == "permission.denied":
             # 处理超时或断连等非用户交互触发的 deny（用户主动 deny 已由 on_permission_select_decided 处理）
@@ -1058,11 +1107,13 @@ class AgentTuiApp(App[None]):
         elif t == "log.line":
             level = event.get("level", "INFO")
             color = "bold red" if level == "ERROR" else ("yellow" if level == "WARNING" else "dim")
-            self._append(Static(
-                f"[{color}]{level}[/{color}]  "
-                f"[dim]{event.get('source', '')}[/dim]  {event.get('message', '')}",
-                classes="log-line",
-            ))
+            self._append(
+                Static(
+                    f"[{color}]{level}[/{color}]  "
+                    f"[dim]{event.get('source', '')}[/dim]  {event.get('message', '')}",
+                    classes="log-line",
+                )
+            )
 
 
 def run(config: AgentConfig, replay_run_id: str | None = None) -> None:

@@ -5,10 +5,10 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from code_agent.core.config import AgentConfig
-
 
 _PID_FILE = Path.home() / ".agent" / "agent-core.pid"
 
@@ -52,14 +52,35 @@ def cmd_core_start(config: AgentConfig) -> None:
         pass
 
     proc = subprocess.Popen(
-        [sys.executable, "-m", "kama_claude.core"],
+        [sys.executable, "-m", "code_agent.core"],
+        cwd=str(Path.home()),
         start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+    # 等待端口就绪（最多 2 秒），若子进程秒退则立即报错并清理 PID
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            print(
+                f"error: agent-core exited immediately (code={proc.returncode}). "
+                f"Check {config.logging.file} or ANTHROPIC_API_KEY.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        try:
+            asyncio.run(_ping_check(config))
+            _PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+            print(f"started  pid={proc.pid}  ({config.host}:{config.port})")
+            return
+        except (ConnectionRefusedError, OSError):
+            time.sleep(0.1)
+
     _PID_FILE.parent.mkdir(parents=True, exist_ok=True)
-    _PID_FILE.write_text(str(proc.pid))
-    print(f"started  pid={proc.pid}  ({config.host}:{config.port})")
+    _PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+    print(f"started  pid={proc.pid}  ({config.host}:{config.port}) (still initializing)")
 
 
 # 向 daemon 发送 SIGTERM 停止进程，若未运行则提示

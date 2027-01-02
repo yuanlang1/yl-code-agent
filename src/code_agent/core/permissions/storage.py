@@ -1,13 +1,9 @@
-
 from pathlib import Path
 
-_PROJECT_DIR = Path(__file__).resolve().parents[3]
-_AGENT_DIR =  _PROJECT_DIR / ".agent"
-_DEFAULT_POLICY_PATH = Path(_AGENT_DIR / "/policy.toml")
+_DEFAULT_POLICY_PATH = Path.home() / ".agent" / "policy.toml"
 
-def load_policy_file(
-    path: Path | None = None
-) -> dict[str, str]:
+
+def load_policy_file(path: Path | None = None) -> dict[str, str]:
     p = (path or _DEFAULT_POLICY_PATH).expanduser()
     if not p.exists():
         return {}
@@ -15,7 +11,7 @@ def load_policy_file(
     result: dict[str, str] = {}
     in_always = False
 
-    for line in p.read_text(encoding = "utf-8").splitlines():
+    for line in p.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped == "[always]":
             in_always = True
@@ -31,23 +27,16 @@ def load_policy_file(
             v = v.strip().strip('"')
             if v in ("allow", "deny"):
                 result[k] = v
-    
+
     return result
 
-def save_policy_file(
-    always: dict[str, str],
-    path: Path | None = None
-) -> None:
+
+def save_policy_file(always: dict[str, str], path: Path | None = None) -> None:
     p = (path or _DEFAULT_POLICY_PATH).expanduser()
-    p.parent.mkdir(parents = True, exist_ok = True)
-    lines = [
-        "# policy.toml",
-        "# 由 agent-core 自动管理，手动编辑生效但格式须正确",
-        "",
-        "[always]"
-    ]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["# policy.toml", "# 由 agent-core 自动管理，手动编辑生效但格式须正确", "", "[always]"]
 
     for tool, decision in sorted(always.items()):
-        lines.append(f"{tool} = {decision}")
-    
-    p.write_text("\n".join(lines) + "\n", encoding = "utf-8")
+        lines.append(f'{tool} = "{decision}"')
+
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -1,11 +1,8 @@
-from pathlib import Path
-
 from pydantic import BaseModel, ConfigDict, Field
 
+from code_agent.core.lsp.manager import LspManager
 from code_agent.core.tools.base import BaseTool, ToolResult
-from code_agent.core.tools.patch.errors import PatchPathError
-from code_agent.core.tools.patch.locks import FILE_LOCKS
-from code_agent.core.tools.patch.paths import resolve_workspace_path
+from code_agent.core.workspace import WorkSpace
 
 _MAX_BYTES = 1 * 1024 * 1024  # 1 MB
 
@@ -29,28 +26,34 @@ class WriteFileTool(BaseTool):
     params_model = WriteFileParams
     input_schemas: dict[str, object] = params_model.model_json_schema()
 
+    def __init__(self, workspace: WorkSpace, lsp_manager: LspManager | None = None) -> None:
+        self._workspace = workspace
+        self._lsp_manager = lsp_manager
+
     async def invoke(self, params: dict[str, object]) -> ToolResult:
-        validated = self.params_model.model_validate(params)
-        path_str = validated.path
+        validated = WriteFileParams.model_validate(params)
         content = validated.content
 
         encoded = content.encode("utf-8")
         if len(encoded) > _MAX_BYTES:
             return ToolResult(
-                content=f"Content too large: {len(encoded)} bytes (limit 1 MB)",
+                content=f"content too large: {len(encoded)} bytes (limit 1MB)",
                 is_error=True,
-                error_type="file_size_error",
+                error_type="runtime_error",
             )
 
-        root = Path.cwd().resolve()
-        try:
-            path = resolve_workspace_path(root, path_str)
-            with FILE_LOCKS.acquire([path]):
-                if resolve_workspace_path(root, path_str) != path:
-                    raise PatchPathError(f"Target changed: {path_str}")
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(encoded)
-        except (PatchPathError, OSError) as exc:
-            return ToolResult(content=str(exc), is_error=True, error_type="file_io_error")
+        path = self._workspace.resolve_path(validated.path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
 
-        return ToolResult(content=f"wrote {len(encoded)} bytes to {path_str}")
+        display = self._workspace.display_path(path)
+        output = f"wrote {len(encoded)} bytes to {display}"
+
+        if self._lsp_manager is not None:
+            diag_report = await self._lsp_manager.collect_edit_diagnostic(
+                [path], workspace_root=self._workspace.root
+            )
+            if diag_report:
+                output += f"\n\n{diag_report}"
+
+        return ToolResult(content=output)
