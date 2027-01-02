@@ -3,17 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+
 @dataclass
 class ExecutionContext:
     run_id: str
     goal: str
     max_steps: int
-    prefill_messages: list[dict[str, Any]] = field(default_factory = list)
+    workspace_dir: str
+    prefill_messages: list[dict[str, Any]] = field(default_factory=list)
     session_notes: str = ""
     global_context: str = ""
     project_context: str = ""
     step: int = 0
-    messages: list[dict[str, Any]] = field(default_factory = list)
+    messages: list[dict[str, Any]] = field(default_factory=list)
     status: str = "running"
     reason: str | None = None
     result: str = ""
@@ -24,17 +26,13 @@ class ExecutionContext:
             self.messages = [dict(m) for m in self.prefill_messages]
 
         if not self.messages:
-            self.messages.append({
-            "role": "user",
-            "content": self.goal
-        })
+            self.messages.append({"role": "user", "content": self.goal})
 
-    def system_prompt(
-        self,
-        base: str
-    ) -> str:
+    def system_prompt(self, base: str) -> str:
         parts = [self.system_prompt_override if self.system_prompt_override else base]
-        
+
+        if self.workspace_dir:
+            parts.append(f"\n\n## Workspace\nCurrent working directory: {self.workspace_dir}")
         if self.global_context.strip():
             parts.append("\n\n## Global Context\n" + self.global_context.strip())
         if self.project_context.strip():
@@ -46,26 +44,15 @@ class ExecutionContext:
                 + "\n\nRemember important durable facts by calling note_save."
             )
         return "".join(parts)
-    
-    def add_assistant_message(
-        self,
-        content: list[Any]
-    ) -> None:
-        self.messages.append({
-            "role": "assistant",
-            "content": content
-        })
 
-    def add_tool_result(
-        self,
-        tool_use_id: str,
-        content: str,
-        is_error: bool = False
-    ) -> None:
+    def add_assistant_message(self, content: list[Any]) -> None:
+        self.messages.append({"role": "assistant", "content": content})
+
+    def add_tool_result(self, tool_use_id: str, content: str, is_error: bool = False) -> None:
         block: dict[str, Any] = {
             "type": "tool_result",
             "tool_use_id": tool_use_id,
-            "content": content
+            "content": content,
         }
 
         if is_error:
@@ -82,23 +69,17 @@ class ExecutionContext:
             last["content"].append(block)
 
         else:
-            self.messages.append({
-                "role": "user",
-                "content": [block]
-            })
+            self.messages.append({"role": "user", "content": [block]})
 
     def is_done(self) -> bool:
         return self.status != "running"
 
     def is_success(self) -> bool:
-        return self.status == "success" 
-    
+        return self.status == "success"
+
     def mark_success(self) -> None:
         self.status = "success"
 
-    def mark_failed(
-        self,
-        reason: str
-    ) -> None:
+    def mark_failed(self, reason: str) -> None:
         self.status = "failed"
         self.reason = reason

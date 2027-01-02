@@ -36,8 +36,9 @@ DEFAULT_POLICIES: dict[str, ToolPolicy] = {
     "write_file": ToolPolicy(default=PermissionDecision.ASK),
     "read_file": ToolPolicy(default=PermissionDecision.ALLOW),
     "list_dir": ToolPolicy(default=PermissionDecision.ALLOW),
-    "note_save": ToolPolicy(default=PermissionDecision.ALLOW),
+    "environment_info": ToolPolicy(default=PermissionDecision.ALLOW),
     "lsp": ToolPolicy(default=PermissionDecision.ALLOW),
+    "note_save": ToolPolicy(default=PermissionDecision.ALLOW),
 }
 
 _UNKNOWN_TOOL_DEFAULT = PermissionDecision.ASK

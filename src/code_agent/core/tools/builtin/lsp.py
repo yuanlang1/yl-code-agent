@@ -7,8 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from code_agent.core.lsp.error import LspError
 from code_agent.core.lsp.manager import LspManager, LspOperation
-from code_agent.core.lsp.server import resolve_sandbox_path
 from code_agent.core.tools.base import BaseTool, ToolResult
+from code_agent.core.workspace import WorkSpace
 
 
 class LspToolParams(BaseModel):
@@ -45,33 +45,39 @@ class LspTool(BaseTool):
     params_model = LspToolParams
     input_schemas: dict[str, object] = LspToolParams.model_json_schema()
 
-    def __init__(self, lsp_manager: LspManager) -> None:
+    def __init__(self, workspace: WorkSpace, lsp_manager: LspManager) -> None:
+        self._workspace = workspace
         self._lsp_manager = lsp_manager
 
     async def invoke(self, params: dict[str, object]) -> ToolResult:
         validated = LspToolParams.model_validate(params)
 
         try:
-            target = resolve_sandbox_path(validated.filePath, self._lsp_manager.workspace_root)
-            if not target.exists():
-                return ToolResult(
-                    content=f"File not found: {validated.filePath}",
-                    is_error=True,
-                    error_type="lsp_position_error",
-                )
+            target = self._workspace.resolve_path(validated.filePath)
+        except PermissionError as exc:
+            return ToolResult(content=str(exc), is_error=True, error_type="lsp_position_error")
 
-            if not self._lsp_manager.has_clients(target):
-                return ToolResult(
-                    content=f"No LSP server available for this file type: {Path(validated.filePath).suffix}",  # noqa: E501
-                    is_error=True,
-                    error_type="lsp_unavailable",
-                )
+        if not target.exists():
+            return ToolResult(
+                content=f"File not found: {validated.filePath}",
+                is_error=True,
+                error_type="lsp_position_error",
+            )
 
+        if not self._lsp_manager.has_clients(target):
+            return ToolResult(
+                content=f"No LSP server available for file type: {Path(validated.filePath).suffix}",
+                is_error=True,
+                error_type="lsp_unavailable",
+            )
+
+        try:
             result = await self._lsp_manager.run_operation(
                 operation=validated.operation,
                 file_path=validated.filePath,
                 line=validated.line,
                 character=validated.character,
+                workspace_root=self._workspace.root,
                 query=validated.query,
             )
 

@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import argparse
-import os
 import logging
 import logging.handlers
+import os
 from pathlib import Path
 
 from code_agent.core.config import get_config
 from code_agent.tui.app import AgentTuiApp
 
-_PROJECT_DIR = Path(__file__).resolve().parents[3]
-_AGENT_DIR =  _PROJECT_DIR / ".agent"
-_DEFAULT_TUI_LOG = _AGENT_DIR / "logs/tui.log"
+_DEFAULT_TUI_LOG = Path.home() / ".agent" / "logs" / "tui.log"
 
 
 # TUI 文件日志初始化：不写 stderr（避免干扰 Textual 渲染），只写滚动文件
@@ -37,18 +35,30 @@ def _setup_logging(level: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="agent-tui", description="Agent TUI")
     parser.add_argument(
+        "-C",
+        "--cwd",
+        default=None,
+        metavar="DIR",
+        help="Workspace directory for this session (defaults to current directory)",
+    )
+    parser.add_argument(
         "--replay",
         metavar="RUN_ID",
         help="Replay events from a past run on connect",
     )
     args = parser.parse_args()
+    workspace_dir = Path(args.cwd).expanduser().resolve() if args.cwd else Path.cwd().resolve()
 
     config = get_config()
     _setup_logging(config.logging.level)
-    app = AgentTuiApp(config.host, config.port, replay_run_id=args.replay)
+    app = AgentTuiApp(
+        config.host,
+        config.port,
+        workspace_dir=workspace_dir,
+        replay_run_id=args.replay,
+    )
     app.run()
 
 
 if __name__ == "__main__":
     main()
-

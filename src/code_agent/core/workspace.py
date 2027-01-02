@@ -27,6 +27,8 @@ class WorkSpace:
         if not self.contains(candidate):
             raise PermissionError(f"Path '{user_path}' escapes workspace '{self.root}'")
 
+        return candidate
+
     def contains(self, path: Path) -> bool:
         resolved = path.resolve()
 

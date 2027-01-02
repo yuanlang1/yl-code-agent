@@ -37,6 +37,7 @@ from code_agent.core.tools.builtin.write_file import WriteFileTool
 from code_agent.core.tools.registry import ToolRegistry
 from code_agent.core.trace.provider import TracingProvider
 from code_agent.core.trace.writer import TraceWriter
+from code_agent.core.workspace import WorkSpace
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class AgentRunner:
         self,
         config: AgentConfig,
         *,
+        workspace: WorkSpace,
         provider: LlmProvider | None = None,
         extra_handler: list[EventHandler] | None = None,
         runs_dir: Path | None = None,
@@ -67,6 +69,7 @@ class AgentRunner:
         lsp_manager: LspManager | None = None,
     ) -> None:
         self._config = config
+        self._workspace = workspace
         self._provider = provider
         self._bus = bus
         self._extra_handler: list[EventHandler] = extra_handler or []
@@ -98,15 +101,15 @@ class AgentRunner:
         registry = ToolRegistry()
 
         for t in [
-            ReadFileTool(lsp_manager=self._lsp_manager),
-            BashTool(),
-            WriteFileTool(lsp_manager=self._lsp_manager),
+            ReadFileTool(workspace=self._workspace, lsp_manager=self._lsp_manager),
+            BashTool(workspace=self._workspace),
+            WriteFileTool(workspace=self._workspace, lsp_manager=self._lsp_manager),
         ]:
             if _ok(t.name):
                 registry.register(t)
 
         if self._lsp_manager is not None and self._config.lsp.enabled and _ok("lsp"):
-            registry.register(LspTool(lsp_manager=self._lsp_manager))
+            registry.register(LspTool(workspace=self._workspace, lsp_manager=self._lsp_manager))
 
         for t in [
             TaskCreateTool(task_manager),
@@ -127,6 +130,7 @@ class AgentRunner:
             if _ok("spawn_agent"):
                 registry.register(
                     SpawnAgentTool(
+                        workspace=self._workspace,
                         provider=provider,
                         parent_bus=bus,
                         parent_run_id=run_id,
@@ -135,6 +139,8 @@ class AgentRunner:
                         task_registry=self._task_registry,
                         runs_dir=runs_dir,
                         session_id=session_id,
+                        lsp_manager=self._lsp_manager,
+                        lsp_enabled=self._config.lsp.enabled,
                         depth=0,
                     )
                 )
@@ -181,8 +187,8 @@ class AgentRunner:
             notes = ""
 
         run_path.mkdir(parents=True, exist_ok=True)
-        global_ctx = load_context_file(Path("~/.agent/context.md").expanduser())
-        project_ctx = load_context_file(Path(".agent/context.md"))
+        global_ctx = load_context_file(Path.home() / ".agent" / "context.md")
+        project_ctx = load_context_file(self._workspace.root / ".agent" / "context.md")
 
         task_manager = TaskManager(run_path / ".tasks")
 
@@ -194,6 +200,7 @@ class AgentRunner:
             run_id=run_id,
             goal=goal,
             max_steps=self._config.loop.max_steps,
+            workspace_dir=str(self._workspace.root),
             prefill_messages=history,
             session_notes=notes,
             global_context=global_ctx,

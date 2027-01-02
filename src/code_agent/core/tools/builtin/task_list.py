@@ -1,10 +1,11 @@
-
 from pydantic import BaseModel, ConfigDict
+
 from code_agent.core.task import TaskManager
 from code_agent.core.tools.base import BaseTool, ToolResult
 
+
 class TaskListParams(BaseModel):
-    model_config = ConfigDict(extra = "forbid")
+    model_config = ConfigDict(extra="forbid")
 
 
 class TaskListTool(BaseTool):
@@ -16,16 +17,8 @@ class TaskListTool(BaseTool):
     params_model = TaskListParams
     input_schemas: dict[str, object] = params_model.model_json_schema()
 
-    def __init__(
-        self,
-        task_manager: TaskManager
-    ) -> None:
+    def __init__(self, task_manager: TaskManager) -> None:
         self._manager = task_manager
 
-    async def invoke(
-        self, 
-        params: dict[str, object]
-    ) -> ToolResult:
-        return ToolResult(
-            content = self._manager.format_list()
-        )
+    async def invoke(self, params: dict[str, object]) -> ToolResult:
+        return ToolResult(content=self._manager.format_list())

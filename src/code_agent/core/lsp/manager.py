@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -61,7 +62,6 @@ class LspManager:
 
             root = find_nearest_root(file_path, ws_root, spec.root_markers)
             key = (spec.id, root)
-
             if key in self._broken:
                 continue
 
@@ -75,6 +75,7 @@ class LspManager:
 
             inflight = self._spawning.get(key)
             if inflight is None:
+                await self._evict_idle_or_excess(exclude_key=key)
                 inflight = asyncio.create_task(self._spawn_client(key, spec, root))
                 self._spawning[key] = inflight
 
@@ -134,7 +135,7 @@ class LspManager:
     ) -> Path:
         ws_root = workspace_root.resolve()
         resolved = resolve_sandbox_path(path, ws_root)
-        clients = await self._get_clients_for_file(resolved)
+        clients = await self._get_clients_for_file(resolved, workspace_root=ws_root)
         if not clients:
             return resolved
 
@@ -177,7 +178,7 @@ class LspManager:
             return ""
 
         return format_post_edit_diagnostic(
-            all_diagnostic=self.diagnostic(),
+            all_diagnostic=self.diagnostic(workspace_root=ws_root),
             touched_files=touched,
             max_per_files=self._config.max_diagnostics_per_file,
             max_project_file=self._config.max_project_diagnostics_files,
@@ -289,6 +290,28 @@ class LspManager:
             return await client.request(method, {"item": items[0]})
 
         return []
+
+    async def _evict_idle_or_excess(self, *, exclude_key: tuple[str, Path] | None = None) -> None:
+        now = time.monotonic()
+        to_close: list[LspClient] = []
+
+        if self._config.idle_ttl_s > 0:
+            for key, client in list(self._client.items()):
+                if key == exclude_key:
+                    continue
+                if now - client.last_used_at > self._config.idle_ttl_s:
+                    to_close.append(client)
+                    self._client.pop(key, None)
+
+        while len(self._client) >= self._config.max_servers and self._client:
+            candidates = [k for k in self._client if k != exclude_key]
+            if not candidates:
+                break
+            oldest_key = min(candidates, key=lambda k: self._client[k].last_used_at)
+            to_close.append(self._client.pop(oldest_key))
+
+        if to_close:
+            await asyncio.gather(*(c.shutdown() for c in to_close), return_exceptions=True)
 
     async def stop(self) -> None:
         for bg in list(self._bg_tasks):

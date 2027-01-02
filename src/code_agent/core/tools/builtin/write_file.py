@@ -1,9 +1,8 @@
-from pathlib import Path
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from code_agent.core.lsp.manager import LspManager
 from code_agent.core.tools.base import BaseTool, ToolResult
+from code_agent.core.workspace import WorkSpace
 
 _MAX_BYTES = 1 * 1024 * 1024  # 1 MB
 
@@ -27,16 +26,13 @@ class WriteFileTool(BaseTool):
     params_model = WriteFileParams
     input_schemas: dict[str, object] = params_model.model_json_schema()
 
-    def __init__(self, lsp_manager: LspManager | None = None) -> None:
+    def __init__(self, workspace: WorkSpace, lsp_manager: LspManager | None = None) -> None:
+        self._workspace = workspace
         self._lsp_manager = lsp_manager
 
     async def invoke(self, params: dict[str, object]) -> ToolResult:
-        validated = self.params_model.model_validate(params)
-        path_str = validated.path
+        validated = WriteFileParams.model_validate(params)
         content = validated.content
-
-        if ".." in Path(path_str).parts:
-            raise PermissionError(f"path traversal not allowed: {path_str}")
 
         encoded = content.encode("utf-8")
         if len(encoded) > _MAX_BYTES:
@@ -46,14 +42,17 @@ class WriteFileTool(BaseTool):
                 error_type="runtime_error",
             )
 
-        path = Path(path_str)
+        path = self._workspace.resolve_path(validated.path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-        output = f"wrote {len(encoded)} bytes to {path_str}"
+        display = self._workspace.display_path(path)
+        output = f"wrote {len(encoded)} bytes to {display}"
 
         if self._lsp_manager is not None:
-            diag_report = await self._lsp_manager.collect_edit_diagnostic([path])
+            diag_report = await self._lsp_manager.collect_edit_diagnostic(
+                [path], workspace_root=self._workspace.root
+            )
             if diag_report:
                 output += f"\n\n{diag_report}"
 

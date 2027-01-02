@@ -30,6 +30,8 @@ from code_agent.core.bus.commands import (
     SessionCreateResult,
     SessionGetHistoryCommand,
     SessionGetHistoryResult,
+    SessionListCommand,
+    SessionListResult,
     SessionSendMessageCommand,
     SessionSendMessageResult,
 )
@@ -86,7 +88,9 @@ class CoreApp:
 
         print(f"request: {params}")
         cmd = AgentRunCommand.model_validate(params)
-        session = await self._sessions.create(mode="one_shot", title=cmd.goal[:40])
+        session = await self._sessions.create(
+            mode="one_shot", workspace_dir=cmd.workspace_dir, title=cmd.goal[:40]
+        )
         run_id = new_run_id()
         run_task = asyncio.create_task(
             self._sessions.send_message(session_id=session.id, content=cmd.goal, run_id=run_id)
@@ -102,9 +106,13 @@ class CoreApp:
         logger.info("session.create: %s", params)
 
         cmd = SessionCreateCommand.model_validate(params)
-        session = await self._sessions.create(mode=cmd.mode, title=cmd.title)
+        session = await self._sessions.create(
+            mode=cmd.mode, workspace_dir=cmd.workspace_dir, title=cmd.title
+        )
 
-        return SessionCreateResult(session_id=session.id, status=session.status)
+        return SessionCreateResult(
+            session_id=session.id, status=session.status, workspace_dir=session.workspace_dir
+        )
 
     async def _session_send_handler(self, params: dict[str, Any]) -> SessionSendMessageResult:
         assert self._sessions is not None
@@ -129,6 +137,14 @@ class CoreApp:
         await self._sessions.close(cmd.session_id)
 
         return SessionCloseResult(status="closed")
+
+    async def _session_list_handler(self, params: dict[str, Any]) -> SessionListResult:
+        assert self._sessions is not None
+
+        cmd = SessionListCommand.model_validate(params)
+        sessions = self._sessions.list_sessions(cmd.workspace_dir)
+
+        return SessionListResult(sessions=sessions)
 
     async def _permission_respond_handler(self, params: dict[str, Any]) -> PermissionRespondResult:
         cmd = PermissionRespondCommand.model_validate(params)
@@ -251,12 +267,13 @@ class CoreApp:
             logger.info("mcp: starting %d server(s)", len(self._config.mcp.servers))
             await self._mcp_manager.start_all(self._config.mcp.servers)
 
-        self._lsp_manager = LspManager(Path.cwd(), config=self._config.lsp)
+        self._lsp_manager = LspManager(config=self._config.lsp)
 
         self._sessions = SessionManager(
             store=store,
-            runner_factory=lambda: AgentRunner(
+            runner_factory=lambda workspace: AgentRunner(
                 config=self._config,
+                workspace=workspace,
                 bus=self._bus,
                 trace=self._trace,
                 permission_manager=self._permission_manager,
@@ -280,6 +297,7 @@ class CoreApp:
         server.register("session.send_message", self._session_send_handler)
         server.register("session.get_history", self._session_history_handler)
         server.register("session.close", self._session_close_handler)
+        server.register("session.list", self._session_list_handler)
         server.register("permission.respond", self._permission_respond_handler)
         server.register("session.compact", self._session_compact_handler)
 

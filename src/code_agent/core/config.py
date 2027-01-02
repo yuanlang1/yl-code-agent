@@ -111,6 +111,7 @@ def get_config() -> AgentConfig:
     config = AgentConfig()
 
     load_dotenv(".env", override=False)
+    load_dotenv(_AGENT_DIR / ".env", override=False)
     config_path = Path(os.environ.get("AGENT_CONFIG", _DEFAULT_CONFIG_PATH)).expanduser()
 
     if config_path.exists():
@@ -347,6 +348,8 @@ def _apply_toml(config: AgentConfig, data: dict[str, Any]) -> None:
             "diagnostics_timeout",
             "max_diagnostics_per_file",
             "max_project_diagnostics_files",
+            "idle_ttl_s",
+            "max_servers",
         }
         if unknown_lsp:
             raise SystemExit(f"Unknown [lsp] keys: {', '.join(sorted(unknown_lsp))}")
